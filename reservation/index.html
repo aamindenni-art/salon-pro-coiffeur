@@ -49,7 +49,7 @@ a{color:var(--gold-br)}
 /* ---------- Héros ---------- */
 .hero{text-align:center;padding:26px 0 26px;position:relative;z-index:0}
 /* Photo d'ambiance barbier en fond (Unsplash), assombrie */
-.hero::before{content:"";position:absolute;inset:-1px;z-index:-2;background:#0f0d09 url(https://images.unsplash.com/photo-1585747860715-2ba37e788b70?w=1200&q=72&auto=format&fit=crop) center/cover;opacity:.26;filter:grayscale(.2) contrast(1.05);border-radius:0 0 22px 22px}
+.hero::before{content:"";position:absolute;inset:-1px;z-index:-2;background:#0f0d09 url(../img/reservation-bg.jpg) center/cover;opacity:.26;filter:grayscale(.2) contrast(1.05);border-radius:0 0 22px 22px}
 .hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(15,13,9,.5),rgba(15,13,9,.35) 50%,var(--bg) 96%)}
 .badge{width:150px;height:150px;margin:2px auto 6px;display:block;filter:drop-shadow(0 6px 18px rgba(0,0,0,.6))}
 .badge .spin{transform-origin:100px 100px;animation:spin 26s linear infinite}
@@ -412,10 +412,21 @@ const totalPrice=()=> (sel.svc?sel.svc.price:0) + placeFee();
 /* ---- Réservation automatique : créneaux déjà pris ---- */
 const ONLINE = !!(SUPABASE.url && SUPABASE.anonKey);
 let sb=null, busy={};          // busy[date] = [{start:minutes, dur:minutes}, ...]
+// Bibliothèque Supabase hébergée avec le site (aucun CDN externe) : chargée seulement quand on en a besoin.
+function loadSupabase(){
+  if (window.supabase && window.supabase.createClient) return Promise.resolve(window.supabase);
+  if (!loadSupabase.p) loadSupabase.p = new Promise((ok, ko) => {
+    const s = document.createElement("script"); s.src = "../vendor/supabase.js";
+    s.onload = () => window.supabase && window.supabase.createClient ? ok(window.supabase) : ko(new Error("supabase"));
+    s.onerror = () => { loadSupabase.p = null; ko(new Error("Bibliothèque de réservation introuvable")); };
+    document.head.appendChild(s);
+  });
+  return loadSupabase.p;
+}
 async function initOnline(){
   if(!ONLINE) return;
   try{
-    const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm");
+    const { createClient } = await loadSupabase();
     sb = createClient(SUPABASE.url, SUPABASE.anonKey);
     // Profil public réglé depuis l'app (identité, prestations, domicile)
     try{

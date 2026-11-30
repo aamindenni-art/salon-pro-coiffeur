@@ -72,17 +72,28 @@ function svcIcon(name, category) {
 // Config des réservations en ligne. URL + clé publishable pré-remplies (sans danger,
 // comme sur la page publique). Le CODE SECRET reste privé : il n'est JAMAIS dans ce
 // fichier public — il se saisit une fois dans Réglages et vit sur le téléphone du coiffeur.
-const APP_VERSION = "v36";
+const APP_VERSION = "v37";
 const CFG = (typeof window !== "undefined" && window.APP_CONFIG) || {};
 const ONLINE_DEFAULT = { url: CFG.supabaseUrl || "", anonKey: CFG.supabaseAnonKey || "" };
 function onlineCfg() { const o = (typeof DB !== "undefined" && DB.salon && DB.salon.online) || {}; return { url: o.url || ONLINE_DEFAULT.url, anonKey: o.anonKey || ONLINE_DEFAULT.anonKey, secret: o.secret || "" }; }
 function onlineOn() { const c = onlineCfg(); return !!(c.url && c.anonKey && c.secret); }
 let _sb = null, _sbKey = "", onlineBookings = [], onlineLoaded = false, onlineErr = "", onlineLoading = false;
 
+// Bibliothèque Supabase hébergée avec le site (aucun CDN externe) : chargée seulement quand on en a besoin.
+function loadSupabase(){
+  if (window.supabase && window.supabase.createClient) return Promise.resolve(window.supabase);
+  if (!loadSupabase.p) loadSupabase.p = new Promise((ok, ko) => {
+    const s = document.createElement("script"); s.src = "vendor/supabase.js";
+    s.onload = () => window.supabase && window.supabase.createClient ? ok(window.supabase) : ko(new Error("supabase"));
+    s.onerror = () => { loadSupabase.p = null; ko(new Error("Bibliothèque de réservation introuvable")); };
+    document.head.appendChild(s);
+  });
+  return loadSupabase.p;
+}
 async function sbClient() {
   const c = onlineCfg();
   if (_sb && _sbKey === c.url + c.anonKey) return _sb;   // recrée si les clés changent
-  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm");
+  const { createClient } = await loadSupabase();
   _sb = createClient(c.url, c.anonKey); _sbKey = c.url + c.anonKey;
   return _sb;
 }

@@ -68,3 +68,11 @@ test.describe("Page de réservation", () => {
     await expect(page.locator("#summary")).toContainText("Déplacement");
   });
 });
+
+test("réservation : site autonome, aucune dépendance CDN (bibliothèque et photo locales)", async ({ page }) => {
+  const ext = [];
+  page.on("request", r => { if (/jsdelivr|unsplash|unpkg|cdnjs/.test(r.url())) ext.push(r.url()); });
+  await page.goto("/reservation/");
+  await page.waitForFunction(() => window.supabase && typeof window.supabase.createClient === "function");
+  expect(ext).toEqual([]);
+});
