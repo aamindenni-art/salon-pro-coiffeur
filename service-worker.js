@@ -2,7 +2,7 @@
    Mise à jour AUTOMATIQUE : le nouveau worker s'active tout de suite
    (skipWaiting), les fichiers cœur passent en « réseau d'abord » quand
    on est en ligne → l'app est toujours à jour sans action de l'utilisateur. */
-const CACHE = "salonpro-v39";
+const CACHE = "salonpro-v40";
 const ASSETS = [
   "./",
   "./index.html",
@@ -12,7 +12,6 @@ const ASSETS = [
   "./i18n.js",
   "./manifest.webmanifest",
   "./img/barbershop.jpg",
-  "./vendor/chart.umd.min.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-180.png",

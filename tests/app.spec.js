@@ -53,6 +53,16 @@ test("accueil : aujourd'hui, ce mois, réservations en ligne, rendez-vous du jou
   await expect(page.locator("#qnew, #content #goSvc, #content #goCoupe")).toHaveCount(0);
   await page.locator("#goFin").click();
   await expect(page.locator(".page-h .h")).toContainText("Finances");
+  // plus de statistiques : ni graphique ni marge, seulement revenus, charges et bénéfice
+  await expect(page.locator("#content canvas")).toHaveCount(0);
+  await expect(page.locator("#content .kpi")).toHaveCount(3);
+  await expect(page.locator("#content")).not.toContainText("Marge");
+  expect(await page.evaluate(() => typeof window.Chart)).toBe("undefined");
+  // fiche client : plus de total / visites / panier moyen
+  await page.locator('#nav [data-nav="clients"]').click();
+  await page.locator("#content [data-open]").first().click();
+  await expect(page.locator("#sheet-root .kpi")).toHaveCount(0);
+  await page.locator("#sheet-root [data-close]").click();
   // les rendez-vous restent accessibles depuis la carte du jour
   await page.locator('#nav [data-nav="dash"]').click();
   await page.locator("#goRdv").click();

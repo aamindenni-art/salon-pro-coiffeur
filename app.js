@@ -72,7 +72,7 @@ function svcIcon(name, category) {
 // Config des réservations en ligne. URL + clé publishable pré-remplies (sans danger,
 // comme sur la page publique). Le CODE SECRET reste privé : il n'est JAMAIS dans ce
 // fichier public — il se saisit une fois dans Réglages et vit sur le téléphone du coiffeur.
-const APP_VERSION = "v39";
+const APP_VERSION = "v40";
 const CFG = (typeof window !== "undefined" && window.APP_CONFIG) || {};
 const ONLINE_DEFAULT = { url: CFG.supabaseUrl || "", anonKey: CFG.supabaseAnonKey || "" };
 function onlineCfg() { const o = (typeof DB !== "undefined" && DB.salon && DB.salon.online) || {}; return { url: o.url || ONLINE_DEFAULT.url, anonKey: o.anonKey || ONLINE_DEFAULT.anonKey, secret: o.secret || "" }; }
@@ -365,7 +365,6 @@ function money(n) {
   // en arabe (droite → gauche) : espaces insécables pour que « 4 500 » ne s'inverse pas
   return AR ? v.replace(/ /g, "\u00A0") + "\u00A0" + cur() : v + " " + cur();
 }
-function moneyShort(n) { n = Number(n) || 0; return Math.abs(n) >= 1000 ? (n / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + "k" : String(Math.round(n)); }
 function initials(name) { return String(name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase(); }
 const MOIS_AR = ["جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان", "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const JOURS_AR = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -460,35 +459,6 @@ function emptyState(icon, title, text) {
 const STATUS = { planifie: ["mut", "planifié"], confirme: ["accent", "confirmé"], termine: ["good", "terminé"], annule: ["bad", "annulé"] };
 function statusPill(s) { const [k, l] = STATUS[s] || ["mut", s]; return `<span class="pill ${k}">${l}</span>`; }
 
-/* ======================= Graphiques (Chart.js) ======================= */
-let charts = [];
-function destroyCharts() { charts.forEach((c) => { try { c.destroy(); } catch (e) {} }); charts = []; }
-function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
-function hexA(hex, a) { hex = hex.trim(); if (hex.startsWith("rgb")) return hex; if (hex.length === 4) hex = "#" + [...hex.slice(1)].map((c) => c + c).join(""); const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16); return `rgba(${r},${g},${b},${a})`; }
-function palette(base, n) { return Array.from({ length: n }, (_, i) => hexA(base, 1 - i * 0.13)); }
-function tooltipCfg(fmt) { return { backgroundColor: cssVar("--fg"), titleColor: hexA("#ffffff", .85), bodyColor: "#fff", padding: 10, cornerRadius: 9, displayColors: false, titleFont: { family: "DM Sans", size: 12 }, bodyFont: { family: "Oswald", size: 14 }, callbacks: { label: (c) => fmt ? fmt(c.parsed.y ?? c.parsed) : c.formattedValue } }; }
-function lineChart(ctx, data, fmt) {
-  if (!ctx || !window.Chart) return;
-  const accent = cssVar("--accent"), text = cssVar("--muted"), grid = cssVar("--border");
-  const g = ctx.getContext("2d").createLinearGradient(0, 0, 0, 220); g.addColorStop(0, hexA(accent, .32)); g.addColorStop(1, hexA(accent, 0));
-  charts.push(new Chart(ctx, { type: "line", data: { labels: data.map((d) => T(d.label)), datasets: [{ data: data.map((d) => d.value), borderColor: accent, backgroundColor: g, fill: true, tension: .35, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: accent }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tooltipCfg(fmt) }, scales: { x: { grid: { display: false }, border: { display: false }, ticks: { color: text, font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 7 } }, y: { grid: { color: grid }, border: { display: false }, beginAtZero: true, ticks: { color: text, font: { size: 11 }, callback: moneyShort, maxTicksLimit: 5 } } } } }));
-}
-function donutChart(ctx, data, base, fmt) {
-  if (!ctx || !window.Chart || !data.length) { if (ctx) ctx.parentElement.innerHTML = `<div class="empty-mini" style="color:var(--muted);text-align:center;padding:24px">Aucune donnée</div>`; return; }
-  const color = cssVar(base || "--accent"), text = cssVar("--muted"), surface = cssVar("--surface");
-  charts.push(new Chart(ctx, { type: "doughnut", data: { labels: data.map((d) => T(d.label)), datasets: [{ data: data.map((d) => d.value), backgroundColor: palette(color, data.length), borderWidth: 2, borderColor: surface }] },
-    options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { position: "bottom", labels: { color: text, boxWidth: 10, boxHeight: 10, padding: 10, font: { size: 12 } } }, tooltip: tooltipCfg(fmt) } } }));
-}
-function barsChart(ctx, data) {
-  if (!ctx || !window.Chart) return;
-  const accent = cssVar("--accent"), bad = cssVar("--bad"), text = cssVar("--muted"), grid = cssVar("--border");
-  charts.push(new Chart(ctx, { type: "bar", data: { labels: data.map((d) => T(d.label)), datasets: [
-    { label: T("Revenus"), data: data.map((d) => d.rev), backgroundColor: accent, borderRadius: 6, maxBarThickness: 22 },
-    { label: T("Charges"), data: data.map((d) => d.exp), backgroundColor: bad, borderRadius: 6, maxBarThickness: 22 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "top", align: "end", labels: { color: text, boxWidth: 11, boxHeight: 11, padding: 10, font: { size: 12 } } }, tooltip: tooltipCfg(money) }, scales: { x: { grid: { display: false }, border: { display: false }, ticks: { color: text, font: { size: 11 } } }, y: { grid: { color: grid }, border: { display: false }, beginAtZero: true, ticks: { color: text, font: { size: 11 }, callback: moneyShort, maxTicksLimit: 5 } } } } }));
-}
-
 /* ======================= Routeur & chrome ======================= */
 const NAV = [
   { key: "dash", label: "Accueil", icon: "home" },
@@ -513,7 +483,6 @@ function renderChrome() {
   $("#btnSettings").classList.toggle("active-ghost", route === "settings");
 }
 function render() {
-  destroyCharts();
   if (route !== "pos") { const bar = $("#cartbar"); if (bar) bar.remove(); }
   renderChrome();
   const c = $("#content");
@@ -715,7 +684,7 @@ function viewClients(c) {
   const q = clientQuery.toLowerCase();
   let rows = DB.clients.map((c) => ({ c, spend: clientSpend(c.id), v: clientVisits(c.id), last: clientLast(c.id) }));
   if (q) rows = rows.filter((r) => r.c.name.toLowerCase().includes(q) || (r.c.phone || "").includes(q));
-  rows.sort((a, b) => b.spend - a.spend);
+  rows.sort((a, b) => a.c.name.localeCompare(b.c.name, "fr"));   // ordre alphabétique
   c.innerHTML = pageHead("Clients", `${DB.clients.length} fiche${DB.clients.length > 1 ? "s" : ""}`, `<button class="btn primary sm" id="add">${svg("plus")}Nouveau</button>`) +
     `<div class="searchbar">${svg("search")}<input id="q" placeholder="Rechercher un nom, un numéro…" value="${esc(clientQuery)}" autocomplete="off"></div>
      <div class="card"><div class="card-b" style="padding-top:6px;padding-bottom:6px">${rows.length ? `<div class="list">${rows.map(clientRow).join("")}</div>` : emptyState("users", q ? "Aucun résultat" : "Aucun client", q ? "Essayez un autre nom." : "Ajoutez votre premier client.")}</div></div>`;
@@ -726,8 +695,7 @@ function viewClients(c) {
 function clientRow(r) {
   return `<div class="row" data-open="${r.c.id}"><div class="avatar">${initials(r.c.name)}</div>
     <div class="grow"><b>${esc(r.c.name)} ${r.v > 1 ? '<span class="pill accent" style="font-size:10px;padding:1px 6px;vertical-align:1px">fidèle</span>' : ""}</b>
-    <span class="sub">${r.v} visite${r.v > 1 ? "s" : ""}${r.last ? " · " + fmtD(r.last) : ""}</span></div>
-    <b class="display num" style="color:var(--accent-ink)">${money(r.spend)}</b></div>`;
+    <span class="sub">${esc(r.c.phone || "Pas de numéro")}</span></div></div>`;
 }
 function clientForm(id) {
   const c = id ? clientById(id) : null;
@@ -756,16 +724,14 @@ function clientForm(id) {
 function openClient(id) {
   const c = clientById(id); if (!c) return;
   const sales = DB.sales.filter((v) => v.clientId === id).sort((a, b) => b.date.localeCompare(a.date));
-  const spend = clientSpend(id), v = sales.length;
+  const v = sales.length;
   const upcoming = DB.appointments.filter((a) => a.clientId === id && a.date >= today() && a.status !== "annule").sort((a, b) => a.date.localeCompare(b.date));
-  const kpi = (l, val) => `<div class="kpi" style="box-shadow:none;background:var(--surface-2);padding:11px"><div class="lab">${l}</div><div class="val sm">${val}</div></div>`;
   openSheet(c.name, `
     <div class="row" style="border:none;padding-top:0"><div class="avatar" style="width:52px;height:52px;font-size:20px">${initials(c.name)}</div>
       <div class="grow"><b style="font-size:17px">${esc(c.name)} ${v > 1 ? '<span class="pill accent">fidèle</span>' : ""}</b><span class="sub">${esc(c.phone || "Pas de numéro")}${c.email ? " · " + esc(c.email) : ""}</span></div></div>
     <div style="display:flex;gap:8px;margin:6px 0 12px">
       ${c.phone ? `<a class="btn sm" href="tel:${esc(c.phone.replace(/\s/g, ""))}">${svg("phone")}Appeler</a>
       <a class="btn sm" href="https://wa.me/${telIntl(c.phone)}" target="_blank" rel="noopener">${svg("whatsapp")}WhatsApp</a>` : ""}</div>
-    <div class="kpis" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">${kpi("Total", money(spend))}${kpi("Visites", v)}${kpi("Panier", v ? money(Math.round(spend / v)) : "—")}</div>
     ${c.notes ? `<div class="section-lbl">Préférences</div><div style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:13.5px">${esc(c.notes)}</div>` : ""}
     ${upcoming.length ? `<div class="section-lbl">Prochain RDV</div>${upcoming.map((r) => `<div class="row"><span class="pill accent">${fmtDShort(r.date)} · ${r.time}</span><span class="grow sub" style="white-space:normal">${r.serviceIds.map((i) => serviceById(i)?.name).filter(Boolean).join(", ")}</span></div>`).join("")}` : ""}
     <div class="section-lbl">Historique (${v})</div>
@@ -1114,22 +1080,17 @@ function serviceForm(id) {
 /* ======================= Vue : Finances ======================= */
 function viewFin(c) {
   const mk = monthKey(today());
-  const rev = revenueMonth(mk), exp = expenseMonth(mk), profit = rev - exp, margin = rev ? Math.round(profit / rev * 100) : 0;
-  const months = []; const now = new Date();
-  for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); const k = isoDate(d).slice(0, 7); months.push({ label: MOIS[d.getMonth()], rev: revenueMonth(k), exp: expenseMonth(k) }); }
-  const kpi = (l, v, sub, cls) => `<div class="kpi"><div class="lab">${l}</div><div class="val sm ${cls || ""}">${v}</div><div class="delta">${sub}</div></div>`;
+  const rev = revenueMonth(mk), exp = expenseMonth(mk), profit = rev - exp;
+  const kpi = (l, v, sub, cls, wide) => `<div class="kpi"${wide ? ' style="grid-column:1/-1"' : ""}><div class="lab">${l}</div><div class="val sm ${cls || ""}">${v}</div><div class="delta">${sub}</div></div>`;
   c.innerHTML = pageHead("Finances", "Revenus, charges & bénéfice", `<button class="btn primary sm" id="add">${svg("plus")}Charge</button>`) +
     `<div class="kpis" style="grid-template-columns:1fr 1fr;margin-bottom:14px">
       ${kpi("Revenus (mois)", money(rev), capFirst(MOISL[new Date().getMonth()]))}
       ${kpi("Charges (mois)", money(exp), DB.expenses.filter((e) => monthKey(e.date) === mk).length + " dépenses")}
-      ${kpi("Bénéfice net", money(profit), "Revenus − charges", profit >= 0 ? "up" : "down")}
-      ${kpi("Marge", margin + "%", profit >= 0 ? "Rentable" : "En perte", profit >= 0 ? "up" : "down")}
+      ${kpi("Bénéfice net", money(profit), "Revenus − charges", profit >= 0 ? "up" : "down", true)}
     </div>
-    <div class="card"><div class="card-h"><h3>Revenus vs charges</h3><span class="mut">6 mois</span></div><div class="card-b"><div class="chart-wrap" style="height:220px"><canvas id="cBars"></canvas></div></div></div>
     <div class="card"><div class="card-h"><h3>Charges & dépenses</h3></div><div class="card-b" style="padding-top:4px">${DB.expenses.length ? `<div class="list">${DB.expenses.slice().sort((a, b) => b.date.localeCompare(a.date)).map((e) => `<div class="row" data-edit="${e.id}"><div class="grow"><b>${esc(e.label)}</b><span class="sub"><span class="pill mut" style="font-size:10px">${esc(e.category)}</span> ${fmtD(e.date)}</span></div><b class="display num" style="color:var(--bad)">− ${money(e.amount)}</b></div>`).join("")}</div>` : emptyState("wallet", "Aucune charge", "Ajoutez vos dépenses (loyer, produits…).")}</div></div>`;
   $("#add").onclick = () => expenseForm();
   $$("[data-edit]", c).forEach((el) => el.onclick = () => expenseForm(el.dataset.edit));
-  barsChart($("#cBars"), months);
 }
 function expenseForm(id) {
   const e = id ? DB.expenses.find((x) => x.id === id) : null;
