@@ -510,3 +510,20 @@ a{color:var(--accent-ink)}
 #content .kpis .kpi:nth-child(5){animation-delay:.2s}
 #content .kpis .kpi:nth-child(6){animation-delay:.25s}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* ---- v38 : interface simplifiée ---- */
+.more-row{width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;color:inherit;font:inherit;cursor:pointer}
+.more-row:active{opacity:.7}
+.more-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--accent-soft);color:var(--accent-ink)}
+.more-ic svg{width:20px;height:20px}
+.more-row .chev{width:20px;height:20px;color:var(--faint);flex:none}
+.more-row .grow b,.more-row .grow .sub{display:block}
+details.fold{margin:0 0 14px}
+details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:4px 2px;color:var(--accent-ink);font-weight:600;font-size:14px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s;margin:0 6px 4px 0;flex:none}
+details.fold[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}
+details.fold[open]>summary{margin-bottom:10px}
+details.fold.big{margin:14px 0 0}
+details.fold.big>summary{padding:14px 16px;border-radius:14px;border:1px solid var(--line-2);background:linear-gradient(180deg,var(--surface),var(--surface-2));color:var(--fg);font-size:15px;box-shadow:var(--sh-1)}
+details.fold.big[open]>summary{margin-bottom:14px}

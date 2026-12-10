@@ -34,13 +34,27 @@ test("la navigation ouvre tous les onglets", async ({ page }) => {
     ["rdv", "Agenda"],
     ["pos", "Caisse"],
     ["clients", "Clients"],
-    ["fin", "Finances"],
     ["dash", "Bonjour"],
   ];
+  await expect(page.locator("#nav [data-nav]")).toHaveCount(4);   // barre du bas réduite à 4 onglets
   for (const [key, titre] of onglets) {
     await page.locator(`#nav [data-nav="${key}"]`).click();
     await expect(page.locator(".page-h .h")).toContainText(titre);
   }
+});
+
+test("accueil simplifié : l'essentiel, et le reste dans « Plus »", async ({ page }) => {
+  await demarrerAvecExemples(page);
+  await expect(page.locator("#content .kpi")).toHaveCount(2);     // Aujourd'hui + Ce mois
+  await expect(page.locator("#content canvas")).toHaveCount(0);   // plus de graphique sur l'accueil
+  for (const [id, titre] of [["goFin", "Finances"], ["goSvc", "Services"], ["goCoupe", "Coupe idéale"]]) {
+    await page.locator('#nav [data-nav="dash"]').click();
+    await page.locator("#" + id).click();
+    await expect(page.locator(".page-h .h")).toContainText(titre);
+  }
+  await page.locator('#nav [data-nav="dash"]').click();
+  await page.locator("#qnew").click();
+  await expect(page.locator(".page-h .h")).toContainText("Caisse");
 });
 
 test("barre du haut : aucun bouton fantôme vide (install/cadenas masqués)", async ({ page }) => {
@@ -49,7 +63,7 @@ test("barre du haut : aucun bouton fantôme vide (install/cadenas masqués)", as
   // pas apparaître comme des cases vides.
   await expect(page.locator("#btnLock")).toBeHidden();
   await expect(page.locator("#btnSettings")).toBeVisible();
-  await expect(page.locator("#btnTheme")).toBeVisible();
+  await expect(page.locator("#btnTheme")).toHaveCount(0);     // le thème se règle dans Réglages
   // Chaque bouton visible de la barre a bien une icône (pas de case vide).
   const vides = await page.locator(".topbar-actions .iconbtn:visible").evaluateAll(
     (btns) => btns.filter((b) => !b.querySelector("svg")).length
@@ -61,10 +75,13 @@ test("bascule jour/nuit : le thème et l'icône changent", async ({ page }) => {
   await demarrerAvecExemples(page);
   const theme = () => page.evaluate(() => document.documentElement.getAttribute("data-theme"));
   const avant = await theme();
-  await page.locator("#btnTheme").click();
+  await page.locator("#btnSettings").click();
+  await page.locator("#moreOpt > summary").evaluate((el) => el.click());   // (le clic réel est masqué par la barre du bas en test)
+  await page.locator('#theme [data-t="dark"]').click();
+  expect(await theme()).toBe("dark");
   expect(await theme()).not.toBe(avant);                      // le thème a bien changé
-  await expect(page.locator("#btnTheme svg")).toBeVisible();  // l'icône se met à jour
-  await page.locator("#btnTheme").click();
+  await expect(page.locator("#moreOpt")).toHaveAttribute("open", "");   // « Plus d'options » reste ouvert
+  await page.locator('#theme [data-t="light"]').click();
   expect(await theme()).toBe("light");                        // re-bascule explicite
 });
 
@@ -166,6 +183,7 @@ test("verrouillage : définir un code, verrouiller, déverrouiller", async ({ pa
 
   // Activer le code PIN depuis les réglages
   await page.locator("#btnSettings").click();
+  await page.locator("#moreOpt > summary").evaluate((el) => el.click());   // (le clic réel est masqué par la barre du bas en test)
   await page.locator("#pinToggle").check({ force: true });
   await page.locator("#pin1").fill("1234");
   await page.locator("#pin2").fill("1234");
@@ -198,6 +216,7 @@ test("récupération : répondre à la question secrète déverrouille", async (
 
   // Configurer le code + question secrète
   await page.locator("#btnSettings").click();
+  await page.locator("#moreOpt > summary").evaluate((el) => el.click());   // (le clic réel est masqué par la barre du bas en test)
   await page.locator("#pinToggle").check({ force: true });
   await page.locator("#pin1").fill("4321");
   await page.locator("#pin2").fill("4321");

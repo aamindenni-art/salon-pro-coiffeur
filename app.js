@@ -72,7 +72,7 @@ function svcIcon(name, category) {
 // Config des réservations en ligne. URL + clé publishable pré-remplies (sans danger,
 // comme sur la page publique). Le CODE SECRET reste privé : il n'est JAMAIS dans ce
 // fichier public — il se saisit une fois dans Réglages et vit sur le téléphone du coiffeur.
-const APP_VERSION = "v37";
+const APP_VERSION = "v38";
 const CFG = (typeof window !== "undefined" && window.APP_CONFIG) || {};
 const ONLINE_DEFAULT = { url: CFG.supabaseUrl || "", anonKey: CFG.supabaseAnonKey || "" };
 function onlineCfg() { const o = (typeof DB !== "undefined" && DB.salon && DB.salon.online) || {}; return { url: o.url || ONLINE_DEFAULT.url, anonKey: o.anonKey || ONLINE_DEFAULT.anonKey, secret: o.secret || "" }; }
@@ -483,7 +483,6 @@ const NAV = [
   { key: "rdv", label: "Agenda", icon: "cal" },
   { key: "pos", label: "Caisse", icon: "cash" },
   { key: "clients", label: "Clients", icon: "users" },
-  { key: "fin", label: "Finances", icon: "wallet" },
 ];
 const VIEWS = { dash: viewDash, rdv: viewRdv, pos: viewPos, clients: viewClients, fin: viewFin, services: viewServices, settings: viewSettings, coupe: viewCoupe, online: viewOnline };
 let route = "dash";
@@ -495,7 +494,6 @@ function renderChrome() {
   const dark = isDark();
   $("#brand").textContent = DB.salon.name || "Coiffeur City";
   const lg = $("#logo"); lg.classList.add("has-mark"); lg.innerHTML = brandMark("logo-mark");
-  $("#btnTheme").innerHTML = svg(dark ? "sun" : "moon");
   const bl = $("#btnLock"); if (bl) bl.hidden = !DB.salon.pin;
   // nav
   const todayRdv = DB.appointments.filter((r) => r.date === today() && r.status !== "annule").length;
@@ -515,50 +513,22 @@ function render() {
 /* ======================= Vue : Tableau de bord ======================= */
 function viewDash(c) {
   const t = today(), mk = monthKey(t);
-  const prevMk = monthKey(isoDate(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15)));
-  const revToday = revenueOn(t), revMonth = revenueMonth(mk), revPrev = revenueMonth(prevMk);
-  const expMonth = expenseMonth(mk), profit = revMonth - expMonth;
-  const monthSales = DB.sales.filter((v) => monthKey(v.date) === mk);
-  const basket = monthSales.length ? Math.round(revMonth / monthSales.length) : 0;
-  const delta = revPrev ? Math.round((revMonth - revPrev) / revPrev * 100) : 0;
+  const revToday = revenueOn(t), revMonth = revenueMonth(mk);
+  const monthSales = DB.sales.filter((v) => monthKey(v.date) === mk).length;
   const todayRdv = DB.appointments.filter((r) => r.date === t && r.status !== "annule").sort((a, b) => a.time.localeCompare(b.time));
-  // fidélité
-  const active = DB.clients.filter((c) => clientVisits(c.id) > 0);
-  const loyal = active.filter((c) => clientVisits(c.id) > 1);
-  const retention = active.length ? Math.round(loyal.length / active.length * 100) : 0;
-  // nouveaux clients ce mois
-  const newClients = DB.clients.filter((c) => c.createdAt && monthKey(c.createdAt) === mk).length;
-  // meilleur jour (par CA, 60 derniers jours)
-  const byWeekday = Array(7).fill(0), cntWeekday = Array(7).fill(0);
-  DB.sales.forEach((v) => { const d = parseD(v.date).getDay(); byWeekday[d] += v.total; cntWeekday[d]++; });
-  let bestDay = -1, bestVal = -1; for (let i = 0; i < 7; i++) if (byWeekday[i] > bestVal) { bestVal = byWeekday[i]; bestDay = i; }
+  const chev = `<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>`;
+  const kpi = (lab, val, icon, sub) => `<div class="kpi"><div class="top"><div class="lab">${lab}</div><div class="ic">${svg(icon)}</div></div><div class="val">${val}</div><div class="delta">${sub}</div></div>`;
+  const more = (id, icon, title, sub) => `<button class="row more-row" id="${id}"><span class="more-ic">${svg(icon)}</span><span class="grow"><b>${title}</b><span class="sub">${sub}</span></span>${chev}</button>`;
 
-  const rev14 = []; for (let i = 13; i >= 0; i--) { const d = isoDate(addDays(new Date(), -i)); rev14.push({ label: `${parseD(d).getDate()}/${parseD(d).getMonth() + 1}`, value: revenueOn(d) }); }
-  const rev14Total = rev14.reduce((s, x) => s + x.value, 0);
-  const topClients = DB.clients.map((c) => ({ c, spend: clientSpend(c.id), v: clientVisits(c.id) })).filter((r) => r.spend > 0).sort((a, b) => b.spend - a.spend).slice(0, 5);
+  c.innerHTML = pageHead(`Bonjour 👋`, capFirst(fmtDFull(t))) +
+    `<button class="btn primary lg block" id="qnew">${svg("cash")}Encaisser une vente</button>
 
-  const kpi = (lab, val, icon, delta, cls = "") => `<div class="kpi"><div class="top"><div class="lab">${lab}</div><div class="ic">${svg(icon)}</div></div><div class="val ${cls}">${val}</div>${delta ? `<div class="delta">${delta}</div>` : ""}</div>`;
-
-  c.innerHTML = pageHead(`Bonjour 👋`, capFirst(fmtDFull(t)),
-    `<button class="btn primary sm" id="qnew">${svg("plus")}Vente</button>`) +
-    `<div class="kpis" style="margin-bottom:14px">
+    <div class="kpis" style="margin:14px 0">
       ${kpi("Aujourd'hui", money(revToday), "cash", `${todayRdv.length} RDV prévu${todayRdv.length > 1 ? "s" : ""}`)}
-      ${kpi("Ce mois", money(revMonth), "chart", `<span class="${delta >= 0 ? "up" : "down"}">${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta)}%</span> vs mois dernier`)}
-      ${kpi("Bénéfice (mois)", money(profit), "wallet", `Charges : ${money(expMonth)}`, profit >= 0 ? "" : "down")}
-      ${kpi("Panier moyen", money(basket), "receipt", `${monthSales.length} prestations`)}
-      ${kpi("Fidélité", retention + "%", "star", `${loyal.length}/${active.length} reviennent`)}
-      ${kpi("Clients", String(DB.clients.length), "users", `+${newClients} ce mois`)}
+      ${kpi("Ce mois", money(revMonth), "chart", `${monthSales} vente${monthSales > 1 ? "s" : ""}`)}
     </div>
 
-    ${bestDay >= 0 && bestVal > 0 ? `<div class="insight"><div class="ic" style="background:var(--accent-soft);color:var(--accent-ink)">${svg("trophy")}</div><div><b>Votre meilleur jour : le ${JOURSL[bestDay]}</b><span>C'est le jour où vous encaissez le plus. Pensez-y pour vos promos et rappels.</span></div></div>` : ""}
-
-    ${onlineOn() ? `<button class="promo" id="goOnline"><div class="ic">${svg("cal")}</div><div class="grow"><b>Réservations en ligne</b><span>${onlineLoaded ? (onlinePending() ? onlinePending() + " en attente de confirmation" : "Aucune en attente") : "Appuyez pour charger"}</span></div>${onlineLoaded && onlinePending() ? `<span class="dot count">${onlinePending()}</span>` : ""}<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>` : ""}
-
-    <button class="promo" id="goCoupe"><div class="ic">${svg("sparkle")}</div><div class="grow"><b>Coupe idéale</b><span>Photo du client → la coupe qui lui va</span></div><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
-
-
-    <div class="card"><div class="card-h"><h3>Revenu — 14 jours</h3><span class="mut">${money(rev14Total)}</span></div>
-      <div class="card-b"><div class="chart-wrap" style="height:200px"><canvas id="cRev"></canvas></div></div></div>
+    ${onlineOn() ? `<button class="promo" id="goOnline"><div class="ic">${svg("cal")}</div><div class="grow"><b>Réservations en ligne</b><span>${onlineLoaded ? (onlinePending() ? onlinePending() + " en attente de confirmation" : "Aucune en attente") : "Appuyez pour charger"}</span></div>${onlineLoaded && onlinePending() ? `<span class="dot count">${onlinePending()}</span>` : ""}${chev}</button>` : ""}
 
     <div class="card"><div class="card-h"><h3>Rendez-vous du jour</h3><button class="btn sm ghost" id="goRdv">Agenda</button></div>
       <div class="card-b" style="padding-top:4px">${todayRdv.length ? `<div class="list">${todayRdv.map((r) => {
@@ -566,16 +536,19 @@ function viewDash(c) {
         return `<div class="row"><span class="pill accent display" style="font-size:14px">${r.time}</span><div class="grow"><b>${esc(clientName(r.clientId))}</b><span class="sub">${esc(names || "—")}</span></div>${statusPill(r.status)}</div>`;
       }).join("")}</div>` : emptyState("cal", "Journée libre", "Aucun rendez-vous aujourd'hui.")}</div></div>
 
-    ${topClients.length ? `<div class="card"><div class="card-h"><h3>Meilleurs clients</h3><span class="mut">par dépense</span></div>
-      <div class="card-b" style="padding-top:4px"><div class="list">${topClients.map((r) => `<div class="row" data-client="${r.c.id}"><div class="avatar">${initials(r.c.name)}</div><div class="grow"><b>${esc(r.c.name)}</b><span class="sub">${r.v} visite${r.v > 1 ? "s" : ""}</span></div><b class="display" style="color:var(--accent-ink)">${money(r.spend)}</b></div>`).join("")}</div></div></div>` : ""}`;
+    <div class="card"><div class="card-h"><h3>Plus</h3></div><div class="card-b" style="padding-top:2px"><div class="list">
+      ${more("goFin", "wallet", "Finances", "Revenus, charges et bénéfice")}
+      ${more("goSvc", "scissors", "Services & tarifs", "Vos prestations et leurs prix")}
+      ${more("goCoupe", "sparkle", "Coupe idéale", "Photo du client → la coupe qui lui va")}
+    </div></div></div>`;
 
   $("#qnew").onclick = () => go("pos");
-  const gc = $("#goCoupe"); if (gc) gc.onclick = () => go("coupe");
+  $("#goFin").onclick = () => go("fin");
+  $("#goSvc").onclick = () => go("services");
+  $("#goCoupe").onclick = () => go("coupe");
   const go1 = $("#goOnline"); if (go1) go1.onclick = () => go("online");
   if (onlineOn() && !onlineLoaded && !onlineLoading) loadOnlineBookings(true);
   $("#goRdv").onclick = () => go("rdv");
-  $$("[data-client]", c).forEach((el) => el.onclick = () => openClient(el.dataset.client));
-  lineChart($("#cRev"), rev14, money);
 }
 
 /* ======================= Vue : Coupe idéale ======================= */
@@ -1172,31 +1145,40 @@ function expenseForm(id) {
 }
 
 /* ======================= Vue : Réglages ======================= */
+let settingsMore = false;   // « Plus d'options » reste ouvert pendant qu'on y travaille
 function viewSettings(c) {
   const s = DB.salon; const mode = themeMode(); const oc = onlineCfg(); const home = s.home || { enabled: true, fee: 500 };
   c.innerHTML = pageHead("Réglages", "Votre salon & l'application") +
     `<div class="card"><div class="card-h"><h3>Mon salon</h3></div><div class="card-b">
       <div class="field"><label>Nom du salon</label><input id="s_name" value="${esc(s.name)}"></div>
-      <div class="field"><label>Slogan</label><input id="s_tag" value="${esc(s.tagline || "")}" placeholder="Ex : L'art de la coupe & de la barbe"></div>
-      <div class="row2"><div class="field"><label>Lieu (court)</label><input id="s_loc" value="${esc(s.loc || "")}" placeholder="Ex : Birkhadem · Alger"></div>
-        <div class="field"><label>Devise</label><input id="s_cur" value="${esc(s.currency)}"></div></div>
       <div class="field"><label>Adresse</label><input id="s_addr" value="${esc(s.address || "")}"></div>
       <div class="row2"><div class="field"><label>WhatsApp</label><input id="s_wa" type="tel" value="${esc(s.whatsapp || "")}" placeholder="0661 ..."></div>
         <div class="field"><label>Instagram</label><input id="s_ig" value="${esc(s.instagram || "")}" placeholder="pseudo (sans @)" autocapitalize="off"></div></div>
-      <div class="field"><label>Téléphone (interne)</label><input id="s_phone" type="tel" value="${esc(s.phone || "")}"></div>
-      <button class="btn primary block" id="saveSalon">${svg("check")}Enregistrer</button>
-      <div class="hint" style="margin-top:8px">Nom, slogan, lieu, adresse, WhatsApp et Instagram apparaissent sur votre page de réservation et votre site.</div></div></div>
+      <details class="fold"><summary>Plus de détails</summary>
+        <div class="field"><label>Slogan</label><input id="s_tag" value="${esc(s.tagline || "")}" placeholder="Ex : L'art de la coupe & de la barbe"></div>
+        <div class="row2"><div class="field"><label>Lieu (court)</label><input id="s_loc" value="${esc(s.loc || "")}" placeholder="Ex : Birkhadem · Alger"></div>
+          <div class="field"><label>Devise</label><input id="s_cur" value="${esc(s.currency)}"></div></div>
+        <div class="field"><label>Téléphone (interne)</label><input id="s_phone" type="tel" value="${esc(s.phone || "")}"></div>
+      </details>
+      <button class="btn primary block" id="saveSalon">${svg("check")}Enregistrer</button></div></div>
 
-    <div class="card"><div class="card-h"><h3>Rappels & reçus</h3></div><div class="card-b">
-      <div class="field"><label>Message de rappel</label><textarea id="s_tmpl">${esc(s.reminderTemplate)}</textarea>
-        <div class="hint">Variables : {client}, {salon}, {date}, {heure}.</div></div>
-      <div class="field"><label>Bas de page du reçu</label><input id="s_foot" value="${esc(s.receiptFooter || "")}"></div>
-      <div class="field"><label>Durée par défaut (min)</label><input type="number" inputmode="numeric" id="s_dur" value="${s.defaultDuration}" style="max-width:120px"></div>
-      <button class="btn primary block" id="saveMsg">${svg("check")}Enregistrer</button></div></div>
+    <div class="card"><div class="card-h"><h3>Réservations en ligne</h3>${onlineOn() ? '<span class="pill good">Activé</span>' : '<span class="pill mut">Désactivé</span>'}</div><div class="card-b">
+      <p style="margin:0 0 12px;font-size:13px;color:var(--muted)">${ONLINE_DEFAULT.url && ONLINE_DEFAULT.anonKey ? "Saisissez votre code secret : les réservations de vos clients arrivent toutes seules dans l'app." : "Collez vos 3 valeurs Supabase : les réservations des clients arriveront toutes seules dans l'app."} <a href="#" id="onHelp" style="color:var(--accent-ink)">Aide</a></p>
+      <div class="field"><label>Code secret</label><input id="o_sec" placeholder="votre code secret" value="${esc(oc.secret)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <details class="fold"${ONLINE_DEFAULT.url && ONLINE_DEFAULT.anonKey ? "" : " open"}><summary>Réglages techniques</summary>
+        <div class="field"><label>Project URL</label><input id="o_url" placeholder="https://xxxxx.supabase.co" value="${esc(oc.url)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+        <div class="field"><label>Clé « anon public »</label><input id="o_key" placeholder="eyJhbGci..." value="${esc(oc.anonKey)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      </details>
+      <div style="display:flex;gap:9px"><button class="btn primary grow" id="saveOnline">${svg("check")}Enregistrer</button><button class="btn" id="testOnline">Tester</button></div></div></div>
 
-    <div class="card"><div class="card-h"><h3>Apparence</h3></div><div class="card-b">
-      <div class="seg" id="theme">${[["system", "Système"], ["light", "Clair"], ["dark", "Sombre"]].map(([k, l]) => `<button data-t="${k}" class="${mode === k ? "active" : ""}">${l}</button>`).join("")}</div></div></div>
+    <div class="card"><div class="card-h"><h3>Mes données</h3><span class="mut">${DB.clients.length} clients · ${DB.sales.length} ventes</span></div><div class="card-b">
+      <p style="margin:0 0 12px;font-size:13px;color:var(--muted)">Tout est stocké sur ce téléphone. Faites une sauvegarde de temps en temps.</p>
+      <div style="display:flex;flex-direction:column;gap:9px">
+        <button class="btn" id="backup">${svg("download")}Sauvegarder</button>
+        <button class="btn" id="restore">${svg("upload")}Restaurer</button>
+      </div></div></div>
 
+    <details class="fold big" id="moreOpt"${settingsMore ? " open" : ""}><summary>Plus d'options</summary>
     <div class="card"><div class="card-h"><h3>Sécurité</h3>${s.pin ? '<span class="pill good">Activé</span>' : '<span class="pill mut">Désactivé</span>'}</div><div class="card-b">
       <label class="check" style="justify-content:space-between;cursor:pointer;margin-bottom:6px">
         <span style="font-weight:600">Verrouiller par code</span>
@@ -1206,12 +1188,15 @@ function viewSettings(c) {
       ${s.pin ? `<div style="display:flex;gap:9px"><button class="btn sm" id="pinChange">${svg("edit")}Changer le code</button><button class="btn sm" id="pinLock">${svg("lock")}Verrouiller</button></div>` : ""}
     </div></div>
 
-    <div class="card"><div class="card-h"><h3>Réservations en ligne</h3>${onlineOn() ? '<span class="pill good">Activé</span>' : '<span class="pill mut">Désactivé</span>'}</div><div class="card-b">
-      <p style="margin:0 0 12px;font-size:13px;color:var(--muted)">Collez vos 3 valeurs Supabase : les réservations des clients arriveront toutes seules dans l'app. <a href="#" id="onHelp" style="color:var(--accent-ink)">Où les trouver ?</a></p>
-      <div class="field"><label>Project URL</label><input id="o_url" placeholder="https://xxxxx.supabase.co" value="${esc(oc.url)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-      <div class="field"><label>Clé « anon public »</label><input id="o_key" placeholder="eyJhbGci..." value="${esc(oc.anonKey)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-      <div class="field"><label>Code secret</label><input id="o_sec" placeholder="votre code du schéma SQL" value="${esc(oc.secret)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-      <div style="display:flex;gap:9px"><button class="btn primary grow" id="saveOnline">${svg("check")}Enregistrer</button><button class="btn" id="testOnline">Tester</button></div></div></div>
+    <div class="card"><div class="card-h"><h3>Apparence</h3></div><div class="card-b">
+      <div class="seg" id="theme">${[["system", "Système"], ["light", "Clair"], ["dark", "Sombre"]].map(([k, l]) => `<button data-t="${k}" class="${mode === k ? "active" : ""}">${l}</button>`).join("")}</div></div></div>
+
+    <div class="card"><div class="card-h"><h3>Rappels & reçus</h3></div><div class="card-b">
+      <div class="field"><label>Message de rappel</label><textarea id="s_tmpl">${esc(s.reminderTemplate)}</textarea>
+        <div class="hint">Variables : {client}, {salon}, {date}, {heure}.</div></div>
+      <div class="field"><label>Bas de page du reçu</label><input id="s_foot" value="${esc(s.receiptFooter || "")}"></div>
+      <div class="field"><label>Durée par défaut (min)</label><input type="number" inputmode="numeric" id="s_dur" value="${s.defaultDuration}" style="max-width:120px"></div>
+      <button class="btn primary block" id="saveMsg">${svg("check")}Enregistrer</button></div></div>
 
     <div class="card"><div class="card-h"><h3>Réservation à domicile</h3>${home.enabled ? '<span class="pill good">Activé</span>' : '<span class="pill mut">Désactivé</span>'}</div><div class="card-b">
       <label class="check" style="justify-content:space-between;cursor:pointer;margin-bottom:12px">
@@ -1219,24 +1204,22 @@ function viewSettings(c) {
         <span class="switch"><input type="checkbox" id="h_enabled" ${home.enabled ? "checked" : ""}><span class="track"></span></span>
       </label>
       <div class="field"><label>Frais de déplacement (DA)</label><input type="number" inputmode="numeric" id="h_fee" value="${home.fee}" style="max-width:170px"></div>
-      <button class="btn primary block" id="saveHome">${svg("check")}Enregistrer</button>
-      <div class="hint" style="margin-top:8px">Ce que vos clients voient sur la page de réservation (nécessite les réservations en ligne activées pour se synchroniser).</div></div></div>
+      <button class="btn primary block" id="saveHome">${svg("check")}Enregistrer</button></div></div>
 
-    <div class="card"><div class="card-h"><h3>Mes données</h3><span class="mut">${DB.clients.length} clients · ${DB.sales.length} ventes</span></div><div class="card-b">
-      <p style="margin:0 0 12px;font-size:13px;color:var(--muted)">Tout est stocké sur ce téléphone. Faites une sauvegarde de temps en temps (fichier à garder ou à vous envoyer).</p>
+    <div class="card"><div class="card-h"><h3>Données avancées</h3></div><div class="card-b">
       <div style="display:flex;flex-direction:column;gap:9px">
-        <button class="btn" id="backup">${svg("download")}Sauvegarder (fichier)</button>
         <button class="btn" id="copybk">${svg("copy")}Copier la sauvegarde</button>
-        <button class="btn" id="restore">${svg("upload")}Restaurer</button>
+        <button class="btn" id="forceUpd">${svg("download")}Mettre à jour l'application</button>
         <button class="btn danger" id="reset">${svg("trash")}Tout réinitialiser</button>
       </div></div></div>
+    </details>
 
     <div id="installCard"></div>
     <div style="text-align:center;margin:18px 0 4px">
-      <button class="btn sm" id="forceUpd">${svg("download")}Mettre à jour l'application</button>
-      <div style="color:var(--faint);font-size:12px;margin-top:10px">Coiffeur City · ${APP_VERSION} · 100% sur votre téléphone</div>
+      <div style="color:var(--faint);font-size:12px">Coiffeur City · ${APP_VERSION} · 100% sur votre téléphone</div>
     </div>`;
 
+  $("#moreOpt").addEventListener("toggle", (e) => { settingsMore = e.currentTarget.open; });
   $("#saveSalon").onclick = () => {
     s.name = $("#s_name").value.trim() || "Mon salon";
     s.tagline = $("#s_tag").value.trim();
@@ -1477,7 +1460,6 @@ function boot() {
   const bl = $("#btnLock"); if (bl) { bl.innerHTML = svg("lock"); bl.onclick = lockNow; }
   $("#logo").onclick = () => go("dash");
   $("#btnSettings").onclick = () => go("settings");
-  $("#btnTheme").onclick = () => { setTheme(isDark() ? "light" : "dark"); };
   $("#btnInstall").onclick = promptInstall;
   window.addEventListener("hashchange", () => { closeSheet(); onHash(); });
   if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (themeMode() === "system") { setTheme("system"); render(); } });
