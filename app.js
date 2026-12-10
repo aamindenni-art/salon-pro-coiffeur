@@ -72,7 +72,7 @@ function svcIcon(name, category) {
 // Config des réservations en ligne. URL + clé publishable pré-remplies (sans danger,
 // comme sur la page publique). Le CODE SECRET reste privé : il n'est JAMAIS dans ce
 // fichier public — il se saisit une fois dans Réglages et vit sur le téléphone du coiffeur.
-const APP_VERSION = "v38";
+const APP_VERSION = "v39";
 const CFG = (typeof window !== "undefined" && window.APP_CONFIG) || {};
 const ONLINE_DEFAULT = { url: CFG.supabaseUrl || "", anonKey: CFG.supabaseAnonKey || "" };
 function onlineCfg() { const o = (typeof DB !== "undefined" && DB.salon && DB.salon.online) || {}; return { url: o.url || ONLINE_DEFAULT.url, anonKey: o.anonKey || ONLINE_DEFAULT.anonKey, secret: o.secret || "" }; }
@@ -159,8 +159,10 @@ async function acceptOnline(b) {
 function confirmWhatsApp(b) {
   const tel = telIntl(b.client_phone); if (!tel) return;
   const prenom = String(b.client_name || "").trim().split(" ")[0] || "";
-  const lieu = b.place === "home" ? `\n📍 À domicile : ${b.address || ""}` : "";
-  const msg = `Bonjour ${prenom} 👋\nVotre rendez-vous chez ${DB.salon.name} est *confirmé* ✅\n🗓️ ${capFirst(fmtDFull(b.date))} à ${b.time}\n✂️ ${b.service_name}${lieu}\n\nÀ bientôt !`;
+  const lieu = b.place === "home" ? `\n📍 ${AR ? "في المنزل" : "À domicile"} : ${b.address || ""}` : "";
+  const msg = AR
+    ? `مرحبا ${prenom} 👋\nتم *تأكيد* موعدك عند ${DB.salon.name} ✅\n🗓️ ${fmtDFull(b.date)} على الساعة ${b.time}\n✂️ ${T(b.service_name)}${lieu}\n\nإلى اللقاء !`
+    : `Bonjour ${prenom} 👋\nVotre rendez-vous chez ${DB.salon.name} est *confirmé* ✅\n🗓️ ${capFirst(fmtDFull(b.date))} à ${b.time}\n✂️ ${b.service_name}${lieu}\n\nÀ bientôt !`;
   window.open("https://wa.me/" + tel + "?text=" + encodeURIComponent(msg), "_blank", "noopener");
 }
 // Ouvre WhatsApp pré-rempli avec un message poli de refus pour le client.
@@ -293,7 +295,11 @@ function migrate(d) {
   return d;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast("Stockage plein — faites une sauvegarde", "bad"); } }
-const cur = () => DB.salon.currency || "DA";
+const AR = !!(window.I18N && window.I18N.lang === "ar");
+const T = (x) => (window.I18N ? window.I18N.t(x) : x);
+const TX = (x) => (window.I18N && window.I18N.exact ? window.I18N.exact(x) : x);   // texte par défaut (rappel, bas de reçu) → sa version arabe
+const unTX = (v, fr) => (TX(fr) === v ? fr : v);                                    // …et retour au texte par défaut à l'enregistrement   // traduit un libellé (français → arabe si l'app est en arabe)
+const cur = () => { const c = DB.salon.currency || "DA"; return AR && c === "DA" ? "دج" : c; };
 
 /* --- Données d'exemple (optionnelles, choisies à l'onboarding) --- */
 function loadExampleData() {
@@ -354,13 +360,19 @@ function importFromText(txt) {
 }
 
 /* ======================= Format ======================= */
-function money(n) { return (Math.round(Number(n) || 0)).toLocaleString("fr-FR").replace(/ | /g, " ") + " " + cur(); }
+function money(n) {
+  const v = (Math.round(Number(n) || 0)).toLocaleString("fr-FR").replace(/[\u00A0\u202F]/g, " ");
+  // en arabe (droite → gauche) : espaces insécables pour que « 4 500 » ne s'inverse pas
+  return AR ? v.replace(/ /g, "\u00A0") + "\u00A0" + cur() : v + " " + cur();
+}
 function moneyShort(n) { n = Number(n) || 0; return Math.abs(n) >= 1000 ? (n / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + "k" : String(Math.round(n)); }
 function initials(name) { return String(name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase(); }
-const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
-const MOISL = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
-const JOURSL = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const MOIS_AR = ["جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان", "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const JOURS_AR = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const MOIS = AR ? MOIS_AR : ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const MOISL = AR ? MOIS_AR : ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const JOURS = AR ? JOURS_AR : ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+const JOURSL = AR ? JOURS_AR : ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 function parseD(iso) { return new Date(iso + "T00:00"); }
 function isoDate(d) { d = new Date(d); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
@@ -459,28 +471,27 @@ function lineChart(ctx, data, fmt) {
   if (!ctx || !window.Chart) return;
   const accent = cssVar("--accent"), text = cssVar("--muted"), grid = cssVar("--border");
   const g = ctx.getContext("2d").createLinearGradient(0, 0, 0, 220); g.addColorStop(0, hexA(accent, .32)); g.addColorStop(1, hexA(accent, 0));
-  charts.push(new Chart(ctx, { type: "line", data: { labels: data.map((d) => d.label), datasets: [{ data: data.map((d) => d.value), borderColor: accent, backgroundColor: g, fill: true, tension: .35, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: accent }] },
+  charts.push(new Chart(ctx, { type: "line", data: { labels: data.map((d) => T(d.label)), datasets: [{ data: data.map((d) => d.value), borderColor: accent, backgroundColor: g, fill: true, tension: .35, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: accent }] },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tooltipCfg(fmt) }, scales: { x: { grid: { display: false }, border: { display: false }, ticks: { color: text, font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 7 } }, y: { grid: { color: grid }, border: { display: false }, beginAtZero: true, ticks: { color: text, font: { size: 11 }, callback: moneyShort, maxTicksLimit: 5 } } } } }));
 }
 function donutChart(ctx, data, base, fmt) {
   if (!ctx || !window.Chart || !data.length) { if (ctx) ctx.parentElement.innerHTML = `<div class="empty-mini" style="color:var(--muted);text-align:center;padding:24px">Aucune donnée</div>`; return; }
   const color = cssVar(base || "--accent"), text = cssVar("--muted"), surface = cssVar("--surface");
-  charts.push(new Chart(ctx, { type: "doughnut", data: { labels: data.map((d) => d.label), datasets: [{ data: data.map((d) => d.value), backgroundColor: palette(color, data.length), borderWidth: 2, borderColor: surface }] },
+  charts.push(new Chart(ctx, { type: "doughnut", data: { labels: data.map((d) => T(d.label)), datasets: [{ data: data.map((d) => d.value), backgroundColor: palette(color, data.length), borderWidth: 2, borderColor: surface }] },
     options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { position: "bottom", labels: { color: text, boxWidth: 10, boxHeight: 10, padding: 10, font: { size: 12 } } }, tooltip: tooltipCfg(fmt) } } }));
 }
 function barsChart(ctx, data) {
   if (!ctx || !window.Chart) return;
   const accent = cssVar("--accent"), bad = cssVar("--bad"), text = cssVar("--muted"), grid = cssVar("--border");
-  charts.push(new Chart(ctx, { type: "bar", data: { labels: data.map((d) => d.label), datasets: [
-    { label: "Revenus", data: data.map((d) => d.rev), backgroundColor: accent, borderRadius: 6, maxBarThickness: 22 },
-    { label: "Charges", data: data.map((d) => d.exp), backgroundColor: bad, borderRadius: 6, maxBarThickness: 22 }] },
+  charts.push(new Chart(ctx, { type: "bar", data: { labels: data.map((d) => T(d.label)), datasets: [
+    { label: T("Revenus"), data: data.map((d) => d.rev), backgroundColor: accent, borderRadius: 6, maxBarThickness: 22 },
+    { label: T("Charges"), data: data.map((d) => d.exp), backgroundColor: bad, borderRadius: 6, maxBarThickness: 22 }] },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "top", align: "end", labels: { color: text, boxWidth: 11, boxHeight: 11, padding: 10, font: { size: 12 } } }, tooltip: tooltipCfg(money) }, scales: { x: { grid: { display: false }, border: { display: false }, ticks: { color: text, font: { size: 11 } } }, y: { grid: { color: grid }, border: { display: false }, beginAtZero: true, ticks: { color: text, font: { size: 11 }, callback: moneyShort, maxTicksLimit: 5 } } } } }));
 }
 
 /* ======================= Routeur & chrome ======================= */
 const NAV = [
   { key: "dash", label: "Accueil", icon: "home" },
-  { key: "rdv", label: "Agenda", icon: "cal" },
   { key: "pos", label: "Caisse", icon: "cash" },
   { key: "clients", label: "Clients", icon: "users" },
 ];
@@ -519,18 +530,18 @@ function viewDash(c) {
   const chev = `<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>`;
   const kpi = (lab, val, icon, sub) => `<div class="kpi"><div class="top"><div class="lab">${lab}</div><div class="ic">${svg(icon)}</div></div><div class="val">${val}</div><div class="delta">${sub}</div></div>`;
   const more = (id, icon, title, sub) => `<button class="row more-row" id="${id}"><span class="more-ic">${svg(icon)}</span><span class="grow"><b>${title}</b><span class="sub">${sub}</span></span>${chev}</button>`;
+  const pend = onlineOn() && onlineLoaded ? onlinePending() : 0;
+  const onlineSub = !onlineOn() ? "À activer dans Réglages" : !onlineLoaded ? "Appuyez pour charger" : pend ? pend + " en attente de confirmation" : "Aucune en attente";
 
   c.innerHTML = pageHead(`Bonjour 👋`, capFirst(fmtDFull(t))) +
-    `<button class="btn primary lg block" id="qnew">${svg("cash")}Encaisser une vente</button>
-
-    <div class="kpis" style="margin:14px 0">
+    `<div class="kpis" style="margin-bottom:14px">
       ${kpi("Aujourd'hui", money(revToday), "cash", `${todayRdv.length} RDV prévu${todayRdv.length > 1 ? "s" : ""}`)}
       ${kpi("Ce mois", money(revMonth), "chart", `${monthSales} vente${monthSales > 1 ? "s" : ""}`)}
     </div>
 
-    ${onlineOn() ? `<button class="promo" id="goOnline"><div class="ic">${svg("cal")}</div><div class="grow"><b>Réservations en ligne</b><span>${onlineLoaded ? (onlinePending() ? onlinePending() + " en attente de confirmation" : "Aucune en attente") : "Appuyez pour charger"}</span></div>${onlineLoaded && onlinePending() ? `<span class="dot count">${onlinePending()}</span>` : ""}${chev}</button>` : ""}
+    <button class="promo" id="goOnline"><div class="ic">${svg("cal")}</div><div class="grow"><b>Réservations en ligne</b><span>${onlineSub}</span></div>${pend ? `<span class="dot count">${pend}</span>` : ""}${chev}</button>
 
-    <div class="card"><div class="card-h"><h3>Rendez-vous du jour</h3><button class="btn sm ghost" id="goRdv">Agenda</button></div>
+    <div class="card"><div class="card-h"><h3>Rendez-vous du jour</h3><button class="btn sm ghost" id="goRdv">Tout voir</button></div>
       <div class="card-b" style="padding-top:4px">${todayRdv.length ? `<div class="list">${todayRdv.map((r) => {
         const names = r.serviceIds.map((id) => serviceById(id)?.name).filter(Boolean).join(", ");
         return `<div class="row"><span class="pill accent display" style="font-size:14px">${r.time}</span><div class="grow"><b>${esc(clientName(r.clientId))}</b><span class="sub">${esc(names || "—")}</span></div>${statusPill(r.status)}</div>`;
@@ -538,15 +549,10 @@ function viewDash(c) {
 
     <div class="card"><div class="card-h"><h3>Plus</h3></div><div class="card-b" style="padding-top:2px"><div class="list">
       ${more("goFin", "wallet", "Finances", "Revenus, charges et bénéfice")}
-      ${more("goSvc", "scissors", "Services & tarifs", "Vos prestations et leurs prix")}
-      ${more("goCoupe", "sparkle", "Coupe idéale", "Photo du client → la coupe qui lui va")}
     </div></div></div>`;
 
-  $("#qnew").onclick = () => go("pos");
   $("#goFin").onclick = () => go("fin");
-  $("#goSvc").onclick = () => go("services");
-  $("#goCoupe").onclick = () => go("coupe");
-  const go1 = $("#goOnline"); if (go1) go1.onclick = () => go("online");
+  $("#goOnline").onclick = () => go(onlineOn() ? "online" : "settings");
   if (onlineOn() && !onlineLoaded && !onlineLoading) loadOnlineBookings(true);
   $("#goRdv").onclick = () => go("rdv");
 }
@@ -867,7 +873,9 @@ function encaisserRdv(id) {
 /* ======================= Rappels (appuyer pour envoyer) ======================= */
 function telIntl(tel) { let s = String(tel || "").replace(/[^\d+]/g, ""); if (s.startsWith("+")) return s.slice(1); if (s.startsWith("00")) return s.slice(2); if (s.startsWith("0")) return "213" + s.slice(1); if (s.startsWith("213")) return s; return s ? "213" + s : ""; }
 function fillTemplate(t, map) { return String(t || "").replace(/\{(\w+)\}/g, (m, k) => map[k] != null ? map[k] : m); }
-function reminderMessage(r) { const c = clientById(r.clientId); return fillTemplate(DB.salon.reminderTemplate, { client: c ? c.name.split(" ")[0] : "", salon: DB.salon.name, date: fmtDShort(r.date), heure: r.time }); }
+const REMINDER_FR = "Bonjour {client}, nous vous rappelons votre rendez-vous {date} à {heure} chez {salon}. En cas d'empêchement, merci de nous prévenir.";
+const RECEIPT_FR = "Merci ! N'hésitez pas à nous recommander à vos proches.";
+function reminderMessage(r) { const c = clientById(r.clientId); return fillTemplate(TX(DB.salon.reminderTemplate), { client: c ? c.name.split(" ")[0] : "", salon: DB.salon.name, date: fmtDShort(r.date), heure: r.time }); }
 function logReminder(r, channel, dest) {
   r.reminded = true; r.remindedAt = new Date().toISOString();
   DB.reminders.unshift({ id: uid(), clientName: clientName(r.clientId), channel, dest, at: new Date().toISOString(), rdvDate: r.date, rdvTime: r.time });
@@ -1038,16 +1046,16 @@ function checkoutSheet() {
   });
 }
 function receiptText(sale) {
-  const L = [DB.salon.name, DB.salon.address, "", `${fmtDFull(sale.date)}`, `Client : ${clientName(sale.clientId)}`, "—"];
-  sale.items.forEach((it) => L.push(`${it.name}${it.qty > 1 ? " x" + it.qty : ""} : ${money(it.price * it.qty)}`));
+  const L = [DB.salon.name, DB.salon.address, "", `${fmtDFull(sale.date)}`, `${T("Client")} : ${T(clientName(sale.clientId))}`, "—"];
+  sale.items.forEach((it) => L.push(`${T(it.name)}${it.qty > 1 ? " x" + it.qty : ""} : ${money(it.price * it.qty)}`));
   L.push("—");
   if (sale.discount > 0 || sale.tip > 0) {
-    L.push(`Sous-total : ${money(sale.subtotal != null ? sale.subtotal : sale.items.reduce((s, it) => s + it.price * it.qty, 0))}`);
-    if (sale.discount > 0) L.push(`Remise : -${money(sale.discount)}`);
-    if (sale.tip > 0) L.push(`Pourboire : +${money(sale.tip)}`);
+    L.push(`${T("Sous-total")} : ${money(sale.subtotal != null ? sale.subtotal : sale.items.reduce((s, it) => s + it.price * it.qty, 0))}`);
+    if (sale.discount > 0) L.push(`${T("Remise")} : -${money(sale.discount)}`);
+    if (sale.tip > 0) L.push(`${T("Pourboire")} : +${money(sale.tip)}`);
   }
-  L.push(`TOTAL : ${money(sale.total)}`, `Payé par ${sale.mode}`);
-  if (DB.salon.receiptFooter) L.push("", DB.salon.receiptFooter);
+  L.push(`${T("TOTAL")} : ${money(sale.total)}`, `${T("Payé par")} ${T(sale.mode)}`);
+  if (DB.salon.receiptFooter) L.push("", TX(DB.salon.receiptFooter));
   return L.filter((x) => x !== undefined).join("\n");
 }
 function receiptSheet(sale) {
@@ -1062,7 +1070,7 @@ function receiptSheet(sale) {
       ${(sale.discount > 0 || sale.tip > 0) ? `<div class="ln mut"><span>Sous-total</span><span class="num">${money(sale.subtotal != null ? sale.subtotal : sale.items.reduce((s, it) => s + it.price * it.qty, 0))}</span></div>${sale.discount > 0 ? `<div class="ln mut"><span>Remise</span><span class="num">− ${money(sale.discount)}</span></div>` : ""}${sale.tip > 0 ? `<div class="ln mut"><span>Pourboire</span><span class="num">+ ${money(sale.tip)}</span></div>` : ""}` : ""}
       <div class="tot"><b style="font-size:15px">TOTAL</b><b>${money(sale.total)}</b></div>
       <div class="m" style="font-size:12.5px;color:var(--muted);margin-top:3px">Payé par ${esc(sale.mode)}</div>
-      ${DB.salon.receiptFooter ? `<div style="text-align:center;margin-top:14px;font-size:12.5px;color:var(--muted)">${esc(DB.salon.receiptFooter)}</div>` : ""}
+      ${DB.salon.receiptFooter ? `<div style="text-align:center;margin-top:14px;font-size:12.5px;color:var(--muted)">${esc(TX(DB.salon.receiptFooter))}</div>` : ""}
     </div>`, {
     footer: `${c?.phone ? `<button class="btn" data-wa>${svg("whatsapp")}WhatsApp</button>` : ""}<button class="btn primary" data-share>${svg("share")}Partager</button>`,
     onMount(root) {
@@ -1089,12 +1097,12 @@ function serviceForm(id) {
     <div class="field"><label>Nom *</label><input id="s_name" value="${esc(s?.name || "")}" placeholder="Ex : Coupe + barbe"></div>
     <div class="row2"><div class="field"><label>Prix (${cur()}) *</label><input type="number" inputmode="numeric" id="s_price" value="${s?.price ?? ""}" min="0"></div>
       <div class="field"><label>Durée (min)</label><input type="number" inputmode="numeric" id="s_dur" value="${s?.duration ?? DB.salon.defaultDuration}" min="0"></div></div>
-    <div class="field"><label>Catégorie</label><input id="s_cat" list="cats" value="${esc(s?.category || "Coupe")}"><datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist></div>`, {
+    <div class="field"><label>Catégorie</label><input id="s_cat" list="cats" value="${esc(T(s?.category || "Coupe"))}"><datalist id="cats">${cats.map((c) => `<option value="${esc(T(c))}">`).join("")}</datalist></div>`, {
     footer: `${s ? `<button class="btn danger" data-del>${svg("trash")}</button>` : ""}<button class="btn primary" data-save>${svg("check")}Enregistrer</button>`,
     onMount(root) {
       $("[data-save]", root).onclick = () => {
         const name = $("#s_name").value.trim(), price = Number($("#s_price").value); if (!name) { toast("Le nom est requis", "bad"); return; }
-        const data = { name, price: price || 0, duration: Number($("#s_dur").value) || 0, category: $("#s_cat").value.trim() || "Autres" };
+        const data = { name, price: price || 0, duration: Number($("#s_dur").value) || 0, category: (cats.find((c) => T(c) === $("#s_cat").value.trim()) || $("#s_cat").value.trim()) || "Autres" };
         if (s) Object.assign(s, data); else DB.services.push({ id: uid(), ...data });
         save(); closeSheet(); render(); syncConfigSilent(); toast(s ? "Prestation modifiée" : "Prestation ajoutée");
       };
@@ -1130,7 +1138,7 @@ function expenseForm(id) {
     <div class="field"><label>Libellé *</label><input id="e_label" value="${esc(e?.label || "")}" placeholder="Ex : Loyer du local"></div>
     <div class="row2"><div class="field"><label>Montant (${cur()}) *</label><input type="number" inputmode="numeric" id="e_amt" value="${e?.amount ?? ""}" min="0"></div>
       <div class="field"><label>Date</label><input type="date" id="e_date" value="${e?.date || today()}"></div></div>
-    <div class="field"><label>Catégorie</label><select id="e_cat">${cats.map((x) => `<option ${e?.category === x ? "selected" : ""}>${x}</option>`).join("")}</select></div>`, {
+    <div class="field"><label>Catégorie</label><select id="e_cat">${cats.map((x) => `<option value="${x}" ${e?.category === x ? "selected" : ""}>${x}</option>`).join("")}</select></div>`, {
     footer: `${e ? `<button class="btn danger" data-del>${svg("trash")}</button>` : ""}<button class="btn primary" data-save>${svg("check")}Enregistrer</button>`,
     onMount(root) {
       $("[data-save]", root).onclick = () => {
@@ -1148,8 +1156,13 @@ function expenseForm(id) {
 let settingsMore = false;   // « Plus d'options » reste ouvert pendant qu'on y travaille
 function viewSettings(c) {
   const s = DB.salon; const mode = themeMode(); const oc = onlineCfg(); const home = s.home || { enabled: true, fee: 500 };
+  const chev = `<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>`;
+  const tool = (id, icon, title, sub) => `<button class="row more-row" id="${id}"><span class="more-ic">${svg(icon)}</span><span class="grow"><b>${title}</b><span class="sub">${sub}</span></span>${chev}</button>`;
   c.innerHTML = pageHead("Réglages", "Votre salon & l'application") +
-    `<div class="card"><div class="card-h"><h3>Mon salon</h3></div><div class="card-b">
+    `<div class="card"><div class="card-h"><h3 class="notr">Langue · اللغة</h3></div><div class="card-b">
+      <div class="seg" id="langSeg"><button data-l="fr" class="notr ${AR ? "" : "active"}">Français</button><button data-l="ar" class="notr ${AR ? "active" : ""}">العربية</button></div></div></div>
+
+    <div class="card"><div class="card-h"><h3>Mon salon</h3></div><div class="card-b">
       <div class="field"><label>Nom du salon</label><input id="s_name" value="${esc(s.name)}"></div>
       <div class="field"><label>Adresse</label><input id="s_addr" value="${esc(s.address || "")}"></div>
       <div class="row2"><div class="field"><label>WhatsApp</label><input id="s_wa" type="tel" value="${esc(s.whatsapp || "")}" placeholder="0661 ..."></div>
@@ -1179,6 +1192,11 @@ function viewSettings(c) {
       </div></div></div>
 
     <details class="fold big" id="moreOpt"${settingsMore ? " open" : ""}><summary>Plus d'options</summary>
+    <div class="card"><div class="card-h"><h3>Outils</h3></div><div class="card-b" style="padding-top:2px"><div class="list">
+      ${tool("goSvc", "scissors", "Services & tarifs", "Vos prestations et leurs prix")}
+      ${tool("goCoupe", "sparkle", "Coupe idéale", "Photo du client → la coupe qui lui va")}
+    </div></div></div>
+
     <div class="card"><div class="card-h"><h3>Sécurité</h3>${s.pin ? '<span class="pill good">Activé</span>' : '<span class="pill mut">Désactivé</span>'}</div><div class="card-b">
       <label class="check" style="justify-content:space-between;cursor:pointer;margin-bottom:6px">
         <span style="font-weight:600">Verrouiller par code</span>
@@ -1192,9 +1210,9 @@ function viewSettings(c) {
       <div class="seg" id="theme">${[["system", "Système"], ["light", "Clair"], ["dark", "Sombre"]].map(([k, l]) => `<button data-t="${k}" class="${mode === k ? "active" : ""}">${l}</button>`).join("")}</div></div></div>
 
     <div class="card"><div class="card-h"><h3>Rappels & reçus</h3></div><div class="card-b">
-      <div class="field"><label>Message de rappel</label><textarea id="s_tmpl">${esc(s.reminderTemplate)}</textarea>
+      <div class="field"><label>Message de rappel</label><textarea id="s_tmpl">${esc(TX(s.reminderTemplate))}</textarea>
         <div class="hint">Variables : {client}, {salon}, {date}, {heure}.</div></div>
-      <div class="field"><label>Bas de page du reçu</label><input id="s_foot" value="${esc(s.receiptFooter || "")}"></div>
+      <div class="field"><label>Bas de page du reçu</label><input id="s_foot" value="${esc(TX(s.receiptFooter || ""))}"></div>
       <div class="field"><label>Durée par défaut (min)</label><input type="number" inputmode="numeric" id="s_dur" value="${s.defaultDuration}" style="max-width:120px"></div>
       <button class="btn primary block" id="saveMsg">${svg("check")}Enregistrer</button></div></div>
 
@@ -1220,6 +1238,9 @@ function viewSettings(c) {
     </div>`;
 
   $("#moreOpt").addEventListener("toggle", (e) => { settingsMore = e.currentTarget.open; });
+  $("#goSvc").onclick = () => go("services");
+  $("#goCoupe").onclick = () => go("coupe");
+  $$("#langSeg [data-l]").forEach((b) => b.onclick = () => { if (window.I18N && b.dataset.l !== window.I18N.lang) window.I18N.set(b.dataset.l); });
   $("#saveSalon").onclick = () => {
     s.name = $("#s_name").value.trim() || "Mon salon";
     s.tagline = $("#s_tag").value.trim();
@@ -1231,7 +1252,7 @@ function viewSettings(c) {
     s.phone = $("#s_phone").value.trim();
     save(); render(); syncConfigSilent(); toast("Enregistré");
   };
-  $("#saveMsg").onclick = () => { s.reminderTemplate = $("#s_tmpl").value; s.receiptFooter = $("#s_foot").value.trim(); s.defaultDuration = Number($("#s_dur").value) || 30; save(); toast("Enregistré"); };
+  $("#saveMsg").onclick = () => { s.reminderTemplate = unTX($("#s_tmpl").value, REMINDER_FR); s.receiptFooter = unTX($("#s_foot").value.trim(), RECEIPT_FR); s.defaultDuration = Number($("#s_dur").value) || 30; save(); toast("Enregistré"); };
   $$("#theme [data-t]").forEach((b) => b.onclick = () => { setTheme(b.dataset.t); viewSettings(c); });
   const tgl = $("#pinToggle"); if (tgl) tgl.onchange = () => {
     if (tgl.checked) setPinSheet((ok) => { if (!ok) tgl.checked = false; viewSettings(c); });
@@ -1299,9 +1320,11 @@ function startOnboarding() {
         ${brandMark("onb-emblem")}
         <h1>Bienvenue sur Coiffeur City</h1>
         <p class="lead">L'application pour gérer votre salon : clients, rendez-vous, caisse, finances et rappels — même sans internet, tout reste sur votre téléphone.</p>
+        <div class="seg onb-lang" id="onbLang"><button data-l="fr" class="notr ${AR ? "" : "active"}">Français</button><button data-l="ar" class="notr ${AR ? "active" : ""}">العربية</button></div>
         <div class="onb-dots"><i class="on"></i><i></i></div>
         <button class="btn primary lg block" id="start">Commencer</button></div></div>`;
       $("#start").onclick = () => { step = 1; draw(); };
+      $$("#onbLang [data-l]").forEach((b) => b.onclick = () => { if (window.I18N && b.dataset.l !== window.I18N.lang) window.I18N.set(b.dataset.l); });
     } else if (step === 1) {
       root.innerHTML = `<div class="onb"><div class="onb-inner">
         <h1 style="margin-top:8px">Votre salon</h1>
@@ -1397,7 +1420,7 @@ function setPinSheet(onDone) {
     <div class="section-lbl" style="margin-top:6px">Récupération</div>
     <div class="field"><label>Question secrète</label>
       <input id="pinq" list="pinqs" value="${esc(DB.salon.pinQuestion || "")}" placeholder="Ex : Ville de naissance ?">
-      <datalist id="pinqs"><option value="Ville de naissance ?"><option value="Nom de votre premier animal ?"><option value="Nom de jeune fille de votre mère ?"><option value="Prénom de votre meilleur(e) ami(e) ?"><option value="Nom de votre quartier d'enfance ?"></datalist></div>
+      <datalist id="pinqs">${["Ville de naissance ?", "Nom de votre premier animal ?", "Nom de jeune fille de votre mère ?", "Prénom de votre meilleur(e) ami(e) ?", "Nom de votre quartier d'enfance ?"].map((q) => `<option value="${esc(T(q))}">`).join("")}</datalist></div>
     <div class="field"><label>Réponse</label><input id="pina" autocomplete="off" placeholder="Votre réponse">
       <div class="hint">Si vous oubliez le code, cette réponse permettra d'en définir un nouveau.</div></div>`, {
     footer: `<button class="btn ghost" data-cancel>Annuler</button><button class="btn primary" data-save>${svg("check")}Enregistrer</button>`,
@@ -1461,6 +1484,7 @@ function boot() {
   $("#logo").onclick = () => go("dash");
   $("#btnSettings").onclick = () => go("settings");
   $("#btnInstall").onclick = promptInstall;
+  const bLang = $("#btnLang"); if (bLang) { bLang.textContent = AR ? "FR" : "عربي"; bLang.onclick = () => window.I18N && window.I18N.set(AR ? "fr" : "ar"); }
   window.addEventListener("hashchange", () => { closeSheet(); onHash(); });
   if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (themeMode() === "system") { setTheme("system"); render(); } });
   renderChrome();

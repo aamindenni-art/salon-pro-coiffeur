@@ -527,3 +527,30 @@ details.fold[open]>summary{margin-bottom:10px}
 details.fold.big{margin:14px 0 0}
 details.fold.big>summary{padding:14px 16px;border-radius:14px;border:1px solid var(--line-2);background:linear-gradient(180deg,var(--surface),var(--surface-2));color:var(--fg);font-size:15px;box-shadow:var(--sh-1)}
 details.fold.big[open]>summary{margin-bottom:14px}
+
+/* ---- v39 : arabe (écriture droite → gauche) ---- */
+.iconbtn.txt{width:auto;min-width:36px;padding:0 10px;font-weight:700;font-size:15px;line-height:1;font-family:"Tajawal",var(--ff);color:var(--accent-ink)}
+.onb-lang{margin:0 auto 18px;max-width:270px}
+html[lang=ar]{
+  --ff:"Tajawal",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+  --ff-display:"Oswald","Tajawal",sans-serif;
+  --ff-title:"Tajawal","Playfair Display",Georgia,serif;
+  --sign:"Bebas Neue","Tajawal",sans-serif;
+}
+html[lang=ar] *{letter-spacing:0!important}
+html[lang=ar] .card-h h3,html[lang=ar] .page-h .h{font-weight:800}
+html[lang=ar] .kpi .lab,html[lang=ar] .field>label,html[lang=ar] .bottomnav button span{font-size:13px}
+html[lang=ar] .topbar .ttl h1,html[lang=ar] .display,html[lang=ar] .kpi .val{font-weight:700}
+[dir=rtl] .chev{transform:scaleX(-1)}
+[dir=rtl] .svc-tile,[dir=rtl] .onb .choice,[dir=rtl] .promo,[dir=rtl] .more-row{text-align:right}
+[dir=rtl] .searchbar svg{left:auto;right:14px}
+[dir=rtl] .searchbar input{padding:13px 42px 13px 14px}
+[dir=rtl] .switch .track::after{left:auto;right:3px}
+[dir=rtl] .switch input:checked+.track::after{transform:translateX(-18px)}
+[dir=rtl] .co-row input{text-align:left}
+[dir=rtl] .fab{right:auto;left:max(16px,var(--sal))}
+[dir=rtl] details.fold>summary::after{margin:0 0 4px 6px}
+[dir=rtl] input[type=tel],[dir=rtl] input[type=email],[dir=rtl] input[type=number],[dir=rtl] #o_url,[dir=rtl] #o_key,[dir=rtl] #o_sec,[dir=rtl] #s_ig{direction:ltr;text-align:right}
+.ticket-line .grow b,.ticket-line .grow .sub{display:block}
+.ticket-line .grow .sub{font-size:12.5px;color:var(--muted)}
+[dir=rtl] .ticket-line>b{text-align:left!important}

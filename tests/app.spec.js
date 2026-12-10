@@ -31,30 +31,45 @@ test("l'accueil s'affiche après l'onboarding, avec des données", async ({ page
 test("la navigation ouvre tous les onglets", async ({ page }) => {
   await demarrerAvecExemples(page);
   const onglets = [
-    ["rdv", "Agenda"],
     ["pos", "Caisse"],
     ["clients", "Clients"],
     ["dash", "Bonjour"],
   ];
-  await expect(page.locator("#nav [data-nav]")).toHaveCount(4);   // barre du bas réduite à 4 onglets
+  await expect(page.locator("#nav [data-nav]")).toHaveCount(3);   // barre du bas : Accueil, Caisse, Clients
+  await expect(page.locator('#nav [data-nav="rdv"]')).toHaveCount(0);
   for (const [key, titre] of onglets) {
     await page.locator(`#nav [data-nav="${key}"]`).click();
     await expect(page.locator(".page-h .h")).toContainText(titre);
   }
 });
 
-test("accueil simplifié : l'essentiel, et le reste dans « Plus »", async ({ page }) => {
+test("accueil : aujourd'hui, ce mois, réservations en ligne, rendez-vous du jour, finances", async ({ page }) => {
   await demarrerAvecExemples(page);
   await expect(page.locator("#content .kpi")).toHaveCount(2);     // Aujourd'hui + Ce mois
-  await expect(page.locator("#content canvas")).toHaveCount(0);   // plus de graphique sur l'accueil
-  for (const [id, titre] of [["goFin", "Finances"], ["goSvc", "Services"], ["goCoupe", "Coupe idéale"]]) {
-    await page.locator('#nav [data-nav="dash"]').click();
-    await page.locator("#" + id).click();
+  await expect(page.locator("#content canvas")).toHaveCount(0);
+  await expect(page.locator("#goOnline")).toContainText("Réservations en ligne");
+  await expect(page.locator("#content")).toContainText("Rendez-vous du jour");
+  await expect(page.locator("#content .more-row")).toHaveCount(1);   // « Plus » ne contient que Finances
+  await expect(page.locator("#qnew, #content #goSvc, #content #goCoupe")).toHaveCount(0);
+  await page.locator("#goFin").click();
+  await expect(page.locator(".page-h .h")).toContainText("Finances");
+  // les rendez-vous restent accessibles depuis la carte du jour
+  await page.locator('#nav [data-nav="dash"]').click();
+  await page.locator("#goRdv").click();
+  await expect(page.locator(".page-h .h")).toContainText("Agenda");
+  // réservations en ligne non activées → mène aux réglages
+  await page.locator('#nav [data-nav="dash"]').click();
+  await page.locator("#goOnline").click();
+  await expect(page.locator(".page-h .h")).toContainText("Réglages");
+});
+
+test("réglages › plus d'options : services et coupe idéale restent accessibles", async ({ page }) => {
+  await demarrerAvecExemples(page);
+  for (const [id, titre] of [["goSvc", "Services"], ["goCoupe", "Coupe idéale"]]) {
+    await page.locator("#btnSettings").click();
+    await page.locator("#" + id).evaluate((el) => el.click());
     await expect(page.locator(".page-h .h")).toContainText(titre);
   }
-  await page.locator('#nav [data-nav="dash"]').click();
-  await page.locator("#qnew").click();
-  await expect(page.locator(".page-h .h")).toContainText("Caisse");
 });
 
 test("barre du haut : aucun bouton fantôme vide (install/cadenas masqués)", async ({ page }) => {
@@ -66,7 +81,7 @@ test("barre du haut : aucun bouton fantôme vide (install/cadenas masqués)", as
   await expect(page.locator("#btnTheme")).toHaveCount(0);     // le thème se règle dans Réglages
   // Chaque bouton visible de la barre a bien une icône (pas de case vide).
   const vides = await page.locator(".topbar-actions .iconbtn:visible").evaluateAll(
-    (btns) => btns.filter((b) => !b.querySelector("svg")).length
+    (btns) => btns.filter((b) => !b.querySelector("svg") && !b.textContent.trim()).length
   );
   expect(vides).toBe(0);
 });
@@ -156,7 +171,8 @@ test("caisse : la recherche filtre les prestations", async ({ page }) => {
 
 test("coupe idéale : forme du visage → recommandations", async ({ page }) => {
   await demarrerAvecExemples(page);
-  await page.locator("#goCoupe").click();
+  await page.locator("#btnSettings").click();
+  await page.locator("#goCoupe").evaluate((el) => el.click());
   await expect(page.locator(".page-h .h")).toContainText(/Coupe id/i);
   await expect(page.locator(".shape-tile")).toHaveCount(6);
 
@@ -169,7 +185,8 @@ test("coupe idéale : forme du visage → recommandations", async ({ page }) => 
 
 test("coupe idéale : importer une photo propose l'analyse automatique", async ({ page }) => {
   await demarrerAvecExemples(page);
-  await page.locator("#goCoupe").click();
+  await page.locator("#btnSettings").click();
+  await page.locator("#goCoupe").evaluate((el) => el.click());
   // petite image PNG 1×1 (suffit pour l'état « photo chargée »)
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
   await page.setInputFiles("#coupeFile", { name: "client.png", mimeType: "image/png", buffer: png });
